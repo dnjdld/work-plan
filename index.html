@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-08-27-30">
+<meta name="app-version" content="2026-08-27-32">
 <title>업무일지 입력 프로그램</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -203,6 +203,11 @@
   .status{font-size:11.5px;color:var(--ink-2);margin-top:8px;min-height:14px}
 
   /* timetable */
+  .tt-deadlines{display:flex;min-width:680px;border-top:1px solid var(--line);background:#fffaf0}
+  .tt-dl-label{width:52px;flex:none;font-size:10.5px;font-weight:700;color:#8a5a00;text-align:right;padding:6px 6px 0 0}
+  .tt-dl-cell{flex:1;min-width:120px;border-left:1px solid var(--line);padding:4px;display:flex;flex-direction:column;gap:3px;min-height:30px}
+  .tt-dl-chip{font-size:11px;line-height:1.3;padding:3px 6px;border-radius:6px;background:#fdf3e7;border:1px solid #f0d9ae;color:#8a5a00;cursor:pointer;text-align:left;font-family:inherit}
+  .tt-dl-chip:hover{background:#fbe7c8}
   .tt-grid{position:relative;display:flex;min-height:660px;border-top:1px solid var(--line);min-width:680px}
   .tt-hours{width:52px;flex:none;position:relative}
   .tt-hours .tt-h-label{
@@ -558,6 +563,7 @@
       </div>
     </div>
     <div style="overflow-x:auto">
+      <div id="tt_deadlines" class="tt-deadlines" style="display:none"></div>
       <div id="tt_grid" class="tt-grid"></div>
     </div>
   </div>
@@ -1830,9 +1836,10 @@ $('savePlanBtn').addEventListener('click', async ()=>{
     enddate: enddate.value, progress: progress.value || 0, memo: memo.value || ""
   });
   await savePlans();
+  showPlanOnCalendar(enddate.value);
   renderPlansChips();
   renderPlanList();
-  status.textContent = "예정된 업무로 저장되었습니다.";
+  status.textContent = "예정된 업무로 저장되었습니다. (위 달력에서 확인)";
   setTimeout(()=>status.textContent="", 2000);
 });
 
@@ -1884,15 +1891,28 @@ $('addPlanBtn').addEventListener('click', async ()=>{
     enddate: planEnddateVal, progress: $('planProgress').value || 0, memo: $('planMemo').value || ""
   });
   await savePlans();
+  showPlanOnCalendar(planEnddateVal);
   renderPlansChips();
   renderPlanList();
   $('planFnCodeSelect').value = ""; $('planTitle').value = ""; $('planEnddate').value = "";
   $('planPcode').value = ""; $('planGubun').value = ""; $('planProgress').value = 0; $('planMemo').value = "";
-  status.textContent = "일정이 등록되었습니다.";
+  status.textContent = `일정이 등록되었습니다. (${planEnddateVal} 달력 칸에 표시)`;
   setTimeout(()=>status.textContent="", 2000);
 });
 
 let planCalWeekStart = getMonday(new Date());
+
+// 달력은 월~금만 보이므로 주말 마감은 직전 금요일 칸에 표시
+function planCellDate(iso){
+  const d = new Date(iso+'T00:00:00'), w = d.getDay();
+  return w === 6 ? toISO(addDays(d,-1)) : w === 0 ? toISO(addDays(d,-2)) : iso;
+}
+// 등록한 일정이 지금 보이는 2주 밖이면 그 주로 달력을 이동
+function showPlanOnCalendar(iso){
+  const cell = planCellDate(iso);
+  if(cell < toISO(planCalWeekStart) || cell > toISO(addDays(planCalWeekStart,11)))
+    planCalWeekStart = getMonday(new Date(cell+'T00:00:00'));
+}
 
 function renderPlanCalendar(){
   const grid = $('planCalendarGrid');
@@ -1923,11 +1943,12 @@ function renderPlanCalendar(){
       dnum.textContent = `${pad(dateObj.getMonth()+1)}/${pad(dateObj.getDate())}`;
       cell.appendChild(dnum);
 
-      const dayPlans = plans.filter(p => p.enddate === dateISO);
+      const dayPlans = plans.filter(p => p.enddate && planCellDate(p.enddate) === dateISO);
       dayPlans.slice(0, 3).forEach(p=>{
         const tag = document.createElement('div');
         tag.className = 'plan-cal-tag';
-        tag.textContent = p.title || p.fnCode || '(제목없음)';
+        const wk = new Date(p.enddate+'T00:00:00').getDay();
+        tag.textContent = (wk===6 ? '(토) ' : wk===0 ? '(일) ' : '') + (p.title || p.fnCode || '(제목없음)');
         tag.title = `${p.fnCode||''} ${p.title||''} - 클릭하면 일지 작성 폼으로 불러옵니다`;
         tag.addEventListener('click', (ev)=>{
           ev.stopPropagation();
@@ -1960,6 +1981,7 @@ $('planCalToday').addEventListener('click', ()=>{ planCalWeekStart = getMonday(n
 
 function renderPlanList(){
   renderPlanCalendar();
+  renderTtDeadlines();
   const tbody = $('planRows');
   if(!tbody) return;
   const sorted = plans.slice().sort((a,b)=> (a.enddate||'9999-99-99').localeCompare(b.enddate||'9999-99-99'));
@@ -2832,7 +2854,33 @@ function layoutDayEntries(dayEntries){
   return result;
 }
 
+// 이번 주 시간표 위에 '마감 예정 업무'를 날짜별로 표시 (클릭하면 일지 작성 폼으로 불러옴)
+function renderTtDeadlines(){
+  const box = $('tt_deadlines');
+  if(!box) return;
+  const days = [0,1,2,3,4].map(i=> toISO(addDays(ttWeekStart, i)));
+  const byDay = days.map(d => plans.filter(p => p.enddate && planCellDate(p.enddate) === d));
+  box.style.display = byDay.some(a=>a.length) ? 'flex' : 'none';
+  box.innerHTML = '<div class="tt-dl-label">📅 마감</div>';
+  byDay.forEach(list=>{
+    const cell = document.createElement('div');
+    cell.className = 'tt-dl-cell';
+    list.forEach(p=>{
+      const wk = new Date(p.enddate+'T00:00:00').getDay();
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'tt-dl-chip';
+      chip.textContent = (wk===6 ? '(토) ' : wk===0 ? '(일) ' : '') + (p.title || p.fnCode || '(제목없음)');
+      chip.title = `${p.fnCode||''} ${p.title||''} — 클릭하면 일지 작성 폼으로 불러옵니다`;
+      chip.addEventListener('click', ()=> applyPlanChip(p));
+      cell.appendChild(chip);
+    });
+    box.appendChild(cell);
+  });
+}
+
 function renderTimetable(){
+  renderTtDeadlines();
   ttGrid.innerHTML = "";
   const monday = ttWeekStart;
   const friday = addDays(monday, 4);
