@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-08-27-22">
+<meta name="app-version" content="2026-08-27-30">
 <title>업무일지 입력 프로그램</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -111,6 +111,19 @@
   .stat-card .stat-label{font-size:11px;color:var(--navy-2);font-weight:700;margin-bottom:4px}
   .stat-card .stat-value{font-size:20px;font-weight:800;color:var(--navy)}
   .stat-card .stat-sub{font-size:10.5px;color:var(--ink-2);margin-top:2px}
+
+  .plan-calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .plan-cal-dow{background:#fafbfe;padding:6px 0;text-align:center;font-size:11px;font-weight:700;color:var(--ink-2)}
+  .plan-cal-cell{background:#fff;min-height:76px;padding:4px;cursor:pointer;transition:background .1s}
+  .plan-cal-cell:hover{background:var(--blue-light)}
+  .plan-cal-daynum{font-size:11px;font-weight:700;color:var(--ink-2);margin-bottom:3px;display:inline-block}
+  .plan-cal-today .plan-cal-daynum{background:var(--blue);color:#fff;border-radius:50%;width:19px;height:19px;line-height:19px;text-align:center;display:inline-block}
+  .plan-cal-tag{
+    background:#fdf3e7;border:1px solid #f0d9ae;border-radius:4px;padding:2px 4px;font-size:9.5px;color:#8a5a00;
+    margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
+  }
+  .plan-cal-tag:hover{background:#f0d9ae}
+  .plan-cal-more{font-size:9px;color:var(--ink-2)}
   .preset-row{display:flex;flex-wrap:wrap;gap:6px}
   .preset-row .preset-btn{
     display:inline-flex;align-items:center;justify-content:center;flex-direction:row;
@@ -147,9 +160,6 @@
   .fc-preview.show{display:block}
   .fc-preview b{font-family:var(--mono);color:var(--navy)}
 
-  .toggle-row{display:flex;align-items:center;gap:8px;margin-bottom:2px}
-  .toggle-row input{width:auto}
-  .toggle-row span{font-size:12.5px;color:var(--ink-2);font-weight:600}
 
   .detail-preview{
     font-family:var(--mono);font-size:12px;background:#fefcf5;border:1px solid #ecd9a0;
@@ -285,8 +295,7 @@
   <header>
     <div>
       <h1>업무일지 입력 프로그램</h1>
-      <div class="sub">업무설명 선택 → Function Code 자동 연동 · 입력분은 브라우저에 누적 저장 · 언제든 엑셀로 내보내기</div>
-      <div id="runLocationBadge" style="margin-top:6px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:12px"></div>
+      <div class="sub">업무설명 선택 → Function Code 자동 연동 · 백업 파일에 자동 저장 · 언제든 엑셀로 내보내기</div>
     </div>
     <div class="settings">
       주간 총 근무시간
@@ -294,6 +303,72 @@
       시간 (금주/차주 비중 자동계산 기준)
     </div>
   </header>
+
+  <div id="backupBar"></div>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">📅 예정된 업무 (스케줄)</h2>
+      <div class="count" id="planCount">0건</div>
+    </div>
+    <div class="sub" style="margin-bottom:14px">달력에서 마감일을 클릭해 바로 등록하고, 나중에 일지 작성할 때 그 일정을 클릭 한 번으로 불러온 뒤 일부만 고쳐서 저장하세요.</div>
+
+    <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:10px">
+      <button class="btn btn-ghost" id="planCalPrev" type="button">◀</button>
+      <span id="planCalLabel" style="font-size:14px;font-weight:700;color:var(--navy);min-width:110px;text-align:center"></span>
+      <button class="btn btn-ghost" id="planCalNext" type="button">▶</button>
+      <button class="btn btn-ghost" id="planCalToday" type="button" style="margin-left:8px">이번 주</button>
+    </div>
+
+    <div id="planCalendarGrid" class="plan-calendar"></div>
+
+    <details id="planFormBox" style="margin-top:14px">
+    <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--blue);padding:6px 0">＋ 일정 직접 등록 (달력에서 날짜를 클릭해도 열립니다)</summary>
+    <div class="grid" style="margin:10px 0 14px">
+      <div class="span2">
+        <label>업무설명 (Function Code)</label>
+        <select id="planFnCodeSelect"><option value="">선택하세요</option></select>
+      </div>
+      <div class="span2">
+        <label>제목</label>
+        <input type="text" id="planTitle" placeholder="예: MINI AI 개발">
+      </div>
+      <div>
+        <label>마감일자</label>
+        <input type="date" id="planEnddate">
+      </div>
+      <div>
+        <label>Project Code</label>
+        <select id="planPcode"></select>
+      </div>
+      <div>
+        <label>구분 (자동입력)</label>
+        <input type="text" id="planGubun" readonly placeholder="Project Code 선택 시 자동입력">
+      </div>
+      <div>
+        <label>예상 진행도 (%)</label>
+        <input type="number" id="planProgress" min="0" max="100" value="0">
+      </div>
+      <div class="span4">
+        <label>상세내용 (계획)</label>
+        <textarea id="planMemo" rows="2" placeholder="계획하는 업무 내용을 적어두세요"></textarea>
+      </div>
+    </div>
+    <div class="actions-row" style="margin-top:0">
+      <button class="btn btn-primary" id="addPlanBtn" type="button">+ 일정 등록</button>
+    </div>
+    </details>
+
+    <div style="overflow-x:auto;margin-top:18px">
+      <table>
+        <thead>
+          <tr><th>D-day</th><th>마감일자</th><th>Function Code</th><th>제목</th><th>Project Code</th><th>구분</th><th>상세내용</th><th></th></tr>
+        </thead>
+        <tbody id="planRows"></tbody>
+      </table>
+      <div class="empty" id="planEmpty">등록된 예정 업무가 없습니다.</div>
+    </div>
+  </div>
 
   <div class="card" id="entryFormCard">
     <h2>새 업무 입력</h2>
@@ -482,8 +557,62 @@
         <button class="btn btn-ghost" id="tt_today" type="button">이번 주</button>
       </div>
     </div>
-    <div id="tt_wrap" style="overflow-x:auto">
+    <div style="overflow-x:auto">
       <div id="tt_grid" class="tt-grid"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">누적된 업무일지</h2>
+      <div class="count" id="rowCount">0건</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn btn-ghost" id="logPrevWeekBtn" type="button">◀ 이전 주</button>
+      <span id="logWeekLabel" style="font-size:12.5px;color:var(--ink-2);font-weight:600;min-width:170px;text-align:center"></span>
+      <button class="btn btn-ghost" id="logNextWeekBtn" type="button">다음 주 ▶</button>
+      <button class="btn btn-ghost" id="logTodayBtn" type="button">이번 주</button>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>구분</th><th>Project<br>Code</th><th>Function<br>Code</th>
+            <th>Code Description</th><th>Date</th><th>수행업무(제목)</th><th>수행업무(상세)</th>
+            <th>금주<br>시간</th><th>금주<br>비중</th><th>차주<br>시간</th><th>차주<br>비중</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="emptyMsg">아직 입력된 업무가 없습니다. 위에서 오늘 업무를 추가해보세요.</div>
+    </div>
+
+    <div id="exportReminder" style="display:none;margin-top:14px;padding:10px 14px;background:#fff4e0;border:1px solid #f2d49a;border-radius:8px;color:#8a5a00;font-size:12.5px;line-height:1.6">
+      ⚠ 아직 파일로 저장되지 않은 변경사항이 있습니다. 맨 위 <b>자동 백업 파일</b>을 연결해두면 입력할 때마다 저장되고, 아니면 자리를 뜨기 전에 <b>엑셀로 내보내기</b>를 해두세요.
+    </div>
+
+    <div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#fafbfe">
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);font-weight:600;margin-bottom:0">
+        <input type="checkbox" id="exportAllChk" checked style="width:auto"> 전체 기간 내보내기
+      </label>
+      <div id="exportRangeControls" style="display:none;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+        <input type="month" id="exportMonth" style="width:auto">
+        <select id="exportWeekStart" style="width:auto"></select>
+        <span style="color:var(--ink-2);font-size:12.5px">~</span>
+        <select id="exportWeekEnd" style="width:auto"></select>
+      </div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="connectFileBtn" type="button" style="font-size:12px">📁 내보낼 파일 연결하기</button>
+        <span id="connectedFileLabel" style="font-size:12px;color:var(--ink-2)">연결된 파일 없음 — 내보낼 때마다 새 파일로 다운로드됩니다</span>
+        <button class="btn btn-ghost" id="disconnectFileBtn" type="button" style="font-size:12px;display:none">연결 해제</button>
+      </div>
+    </div>
+
+    <input type="file" id="importFileInput" accept=".xlsx,.xls" style="display:none">
+    <div class="actions-row">
+      <button class="btn btn-ghost" id="clearAllBtn" type="button">전체 삭제</button>
+      <button class="btn btn-ghost" id="importBtn" type="button">📥 엑셀에서 가져오기</button>
+      <button class="btn btn-export" id="exportBtn" type="button">엑셀로 내보내기</button>
     </div>
   </div>
 
@@ -541,60 +670,6 @@
     </div>
   </div>
 
-  <div class="card">
-    <div class="toolbar">
-      <h2 style="margin:0">누적된 업무일지</h2>
-      <div class="count" id="rowCount">0건</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-      <button class="btn btn-ghost" id="logPrevWeekBtn" type="button">◀ 이전 주</button>
-      <span id="logWeekLabel" style="font-size:12.5px;color:var(--ink-2);font-weight:600;min-width:170px;text-align:center"></span>
-      <button class="btn btn-ghost" id="logNextWeekBtn" type="button">다음 주 ▶</button>
-      <button class="btn btn-ghost" id="logTodayBtn" type="button">이번 주</button>
-    </div>
-    <div style="overflow-x:auto">
-      <table>
-        <thead>
-          <tr>
-            <th>구분</th><th>Project<br>Code</th><th>Function<br>Code</th>
-            <th>Code Description</th><th>Date</th><th>수행업무(제목)</th><th>수행업무(상세)</th>
-            <th>금주<br>시간</th><th>금주<br>비중</th><th>차주<br>시간</th><th>차주<br>비중</th><th></th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <div class="empty" id="emptyMsg">아직 입력된 업무가 없습니다. 위에서 오늘 업무를 추가해보세요.</div>
-    </div>
-
-    <div id="exportReminder" style="display:none;margin-top:14px;padding:10px 14px;background:#fff4e0;border:1px solid #f2d49a;border-radius:8px;color:#8a5a00;font-size:12.5px;line-height:1.6">
-      ⚠ 아직 엑셀로 내보내지 않은 변경사항이 있습니다. 회사 컴퓨터라면 매일 저장 데이터가 초기화될 수 있으니, 자리를 뜨시기 전에 <b>엑셀로 내보내기</b>를 해두세요.
-    </div>
-
-    <div style="margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#fafbfe">
-      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);font-weight:600;margin-bottom:0">
-        <input type="checkbox" id="exportAllChk" checked style="width:auto"> 전체 기간 내보내기
-      </label>
-      <div id="exportRangeControls" style="display:none;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
-        <input type="month" id="exportMonth" style="width:auto">
-        <select id="exportWeekStart" style="width:auto"></select>
-        <span style="color:var(--ink-2);font-size:12.5px">~</span>
-        <select id="exportWeekEnd" style="width:auto"></select>
-      </div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <button class="btn btn-ghost" id="connectFileBtn" type="button" style="font-size:12px">📁 내보낼 파일 연결하기</button>
-        <span id="connectedFileLabel" style="font-size:12px;color:var(--ink-2)">연결된 파일 없음 — 내보낼 때마다 새 파일로 다운로드됩니다</span>
-        <button class="btn btn-ghost" id="disconnectFileBtn" type="button" style="font-size:12px;display:none">연결 해제</button>
-      </div>
-    </div>
-
-    <input type="file" id="importFileInput" accept=".xlsx,.xls" style="display:none">
-    <div class="actions-row">
-      <button class="btn btn-ghost" id="clearAllBtn" type="button">전체 삭제</button>
-      <button class="btn btn-ghost" id="importBtn" type="button">📥 엑셀에서 가져오기</button>
-      <button class="btn btn-export" id="exportBtn" type="button">엑셀로 내보내기</button>
-    </div>
-  </div>
-
 </div>
 
 <div class="modal-backdrop" id="modalBackdrop">
@@ -611,23 +686,23 @@
 // ---------- Function Code 마스터 데이터 ----------
 const MASTER = [
 ["General","GA02","성과관리","04","팀 전략과제","팀전략과제 수행"],
-["General","GA07","부서일반","04","내부회계관리(ICAN)/환경경영/품질경영","팀 예산, 인력운영, 교육, 업무목표 수립/업적평가"],
-["General","GA08","사내표준","01","절차서","사내 표준(업무 가이드/양식 절차서) 작성/업적"],
-["General","GA09","정보보안","01","CP 자율점검","팀 CP 준수 사항점검"],
-["General","GA11","회의","02","임원 및 팀장회의","각종 회의(설계전략, 점검, 팀내부 회의 등)"],
-["General","GA17","Lessons Learned(Trouble Shooting)","02","보고자료","하자 도장서/하자 대장 작성 관련"],
+["General","GA07","부서일반","04","내부회계관리(ICAN)/환경경영/품질경영","팀 예산, 인력운영, 교육, 업무목표 수립/점검"],
+["General","GA08","사내표준","01","절차서","사내 표준(업무 가이드/업무 절차서/업무지침/부서업무 매뉴얼/표준서) 관리"],
+["General","GA09","정보보안","01","CP 자율점검","팀 CP 준수 자율점검"],
+["General","GA11","회의","02","임원 및 팀장회의","각종 회의 (설계전략, 점검, 팀내부 회의 등)"],
+["General","GA17","Lessons Learned(Trouble Shooting)","02","보고자료","하자 표준서/하자 자료 작성 관련"],
 ["General","GA18","IT(관리)","01","사내 IT System 운영","팀 IT System 기획 및 전산자원 관리"],
-["General","GD07","Project","01","수행조직 관리","수행 조직 구성"],
-["General","GE04","EPC수행관리 지원","XX","General Supervision & Duties","General Supervision & Duties, 호기, MH 외"],
-["General","GE05","EPC수행_Project Control","02","Project 외주관리(설계/기술)","설계 협력사 외주, 회의, 현장지원, QC, Cost"],
+["General","GD07","Project","02","수행조직 관리","수행 조직 구성"],
+["General","GE04","EPC수행관리 지원","01","General Supervision & Duties","General Supervision & Duties, 휴가, MH 계획/관리, 설계협력업체 관리, 조직/하도급 관리"],
+["General","GE05","EPC수행_Project Control","02","Project 외주관리(설계/기술)","설계 협력사 외주, 회의, 현장지원, QC, Cost 관리"],
 ["XXXX PJT","GA07","부서일반","04","내부회계관리(ICAN)/환경경영/품질경영","예산, 인력운영, 업무목표 수립/점검"],
 ["XXXX PJT","GA24","Value Engineering","04","Value Engineering DB","VE/ALTER 발굴 및 검토"],
 ["XXXX PJT","GB02","ITB","05","ITB 분석","ITB Review & Clarification"],
-["XXXX PJT","GC02","Proposal","XX","Execution Plan","실행계획, Technical proposal"],
+["XXXX PJT","GC02","Proposal","01","Execution Plan","실행계획, Technical proposal"],
 ["XXXX PJT","GD07","Project","03","실행예산관리","실행예산 집행관리, 인가 관련 업무"],
-["XXXX PJT","GE04","EPC수행관리 지원","01","General Supervision & Duties","General Supervision & Duties, 호기, MH 외"],
-["XXXX PJT","GE05","EPC수행_Project Control","XX","Site Survey","설계 협력사 외주, 회의, 현장지원, QC, Cost"],
-["XXXX PJT","PE01","Specification","02","Engineering Specification","Engineering Specification, Design Basis & Calculation"],
+["XXXX PJT","GE04","EPC수행관리 지원","04","General Supervision & Duties","General Supervision & Duties, 휴가, MH 계획/관리, 설계협력업체 관리, 조직/하도급 관리"],
+["XXXX PJT","GE05","EPC수행_Project Control","01","Site Survey","설계 협력사 외주, 회의, 현장지원, QC, Cost 관리"],
+["XXXX PJT","PE01","Specification","02","Engineering Specification","Engineering Specification, Design Basis & Criteria"],
 ["XXXX PJT","PE02","Calculation","04","Calculation","Calculation"],
 ["XXXX PJT","PE03","Drawing","12","Single Line Diagram","Single Line Diagram"],
 ["XXXX PJT","PE03","Drawing","13","Electrical Equipment Layout Drawing","Electrical Equipment Layout Drawing"],
@@ -677,6 +752,15 @@ const MASTER = [
   fnCode: r[1]+"-"+(r[3]||"XX")
 }));
 
+// 예전 표에서 잘못 들어갔던 Function Code를 회사 표 기준으로 한 번만 바로잡음
+const FN_REMAP = {"GD07-01":"GD07-02","GE04-01":"GE04-04","GE04-XX":"GE04-01","GC02-XX":"GC02-01","GE05-XX":"GE05-01"};
+const needFnMig = (()=>{ try{ return !localStorage.getItem('worklog_fnmig_29'); }catch(e){ return false; } })();
+function remapFnCodes(list){
+  let n = 0;
+  (list||[]).forEach(x=>{ const m = x && FN_REMAP[x.fnCode]; if(m){ x.fnCode = m; n++; } });
+  return n;
+}
+
 // ---------- 엘리먼트 ----------
 const $ = id => document.getElementById(id);
 
@@ -688,6 +772,13 @@ async function persistGet(key){
 }
 async function persistSet(key, value){
   try{ localStorage.setItem(key, value); return true; }catch(e){ return false; }
+}
+// 자동 백업 파일 핸들 (브라우저 저장소가 지워져도 이 파일에서 복구)
+let backupHandle = null, backupTimer = null, wipedSuspected = false;
+function scheduleBackup(){
+  if(!backupHandle) return;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(writeBackup, 700);
 }
 
 const taskSel = $('f_task'), codeField = $('f_code'), fcPreview = $('fc_preview');
@@ -840,7 +931,8 @@ const DURATION_PRESETS = [0.5, 1, 1.5, 2, 3, 4, 6, 8];
 // ---------- Project Code 목록 (기본 4개 + 사용자 추가분, 전부 수정/삭제 가능, 브라우저에 저장) ----------
 const DEFAULT_PROJECTS = [
   {code:"210025", name:"BALTIC", gubun:"수행 (KPI)", archived:false},
-  {code:"260120", name:"AM4", gubun:"수행 (KPI)", archived:false},
+  {code:"260127", name:"KRATON", gubun:"수행 (KPI)", archived:false},
+  {code:"260120", name:"Ammonia 4", gubun:"수행 (KPI)", archived:false},
   {code:"250177", name:"LCM", gubun:"수행 (KPI)", archived:false},
   {code:"000000", name:"GENERAL", gubun:"기타 (KPI)", archived:false}
 ];
@@ -898,6 +990,7 @@ function populateProjectSelect(keepValue){
     setTimeout(()=>status.textContent="", 4000);
   }
   syncGubunFromProject();
+  if(typeof populatePlanPcodeSelect === 'function') populatePlanPcodeSelect();
 }
 
 function syncGubunFromProject(){
@@ -923,6 +1016,16 @@ async function loadProjects(){
         if(p.gubun === "기타(KPI)"){ p.gubun = "기타 (KPI)"; migrated = true; }
         if(p.archived === undefined){ p.archived = false; migrated = true; }
       });
+      // 새로 추가된 기본 코드는 한 번만 채워 넣음 (이후 직접 지운 건 되살리지 않음)
+      if(!localStorage.getItem('worklog_seed_28')){
+        DEFAULT_PROJECTS.forEach(d=>{
+          const ex = projects.find(p=>p.code === d.code);
+          if(!ex) projects.push({...d});
+          else if(d.code === "260120" && ex.name === "AM4") ex.name = d.name;
+        });
+        try{ localStorage.setItem('worklog_seed_28','1'); }catch(e){}
+        migrated = true;
+      }
       if(migrated) await saveProjects();
     } else {
       projects = DEFAULT_PROJECTS.map(p=>({...p}));
@@ -934,6 +1037,7 @@ async function loadProjects(){
 }
 async function saveProjects(){
   const ok = await persistSet('worklog_projects', JSON.stringify(projects));
+  scheduleBackup();
   if(!ok){
     await showDialog("Project Code 저장에 실패했습니다. 이 브라우저에서는 저장 자체가 안 되는 상태일 수 있어요 (시크릿 모드이거나, 회사 정책으로 저장소가 막혀있을 수 있습니다). 지금 입력한 내용은 창을 닫으면 사라집니다.", {showCancel:false});
   }
@@ -1205,6 +1309,7 @@ function updateDetailPreview(){
 function renderTimetablePreview(){
   document.querySelectorAll('.tt-preview-block').forEach(el=>el.remove());
   if(editingId || (typeof fullDaySplit !== 'undefined' && fullDaySplit)) return; // 수정 중/종일 분리 모드는 생략
+  if(!title.value.trim() && !codeField.value) return; // 아직 아무 내용도 안 정한 상태면 표시 안 함 (페이지 열자마자 뜨는 것 방지)
   const dateVal = $('f_date') ? $('f_date').value : '';
   const startVal = startEl.value, endVal = endEl.value;
   if(!dateVal || !startVal || !endVal) return;
@@ -1219,8 +1324,10 @@ function renderTimetablePreview(){
   block.className = 'tt-block tt-preview-block';
   block.style.top = top + 'px';
   block.style.height = height + 'px';
+  // 기존 실제 블록과 겹칠 수 있으니, 뒤쪽에 살짝 걸치는 얇은 형태로 표시해 실제 블록을 가리지 않도록 함
   block.style.left = '5px';
-  block.style.right = '5px';
+  block.style.width = '34%';
+  block.style.right = 'auto';
   block.innerHTML = `<span class="tt-code">${escapeHtml(codeField.value)||'-'}</span><span class="tt-title">${escapeHtml(title.value)||'(입력 중…)'}</span>`;
   track.appendChild(block);
 }
@@ -1242,7 +1349,6 @@ function toMinutes(hhmm){
   return h*60+m;
 }
 
-// (updateWorkedTime는 applyStartAndDuration으로 대체되어 제거됨)
 // (참고) 시작/종료 시간은 이제 시(hour)/분(min)+소요시간 UI에서 applyStartAndDuration()으로 동기화됨
 ntime.addEventListener('input', ()=>{ nratio.value = autoRatio(ntime.value); });
 ntime.addEventListener('blur', ()=>{ if(parseFloat(ntime.value) < 0) ntime.value = 0; });
@@ -1264,6 +1370,7 @@ async function loadEntries(){
       if(e.gubun === "수행(KPI)"){ e.gubun = "수행 (KPI)"; migrated = true; }
       if(e.gubun === "기타(KPI)"){ e.gubun = "기타 (KPI)"; migrated = true; }
     });
+    if(needFnMig && remapFnCodes(entries)) migrated = true;
     if(migrated) await saveEntries();
   }catch(e){ entries = []; }
   render();
@@ -1280,6 +1387,7 @@ async function saveEntries(){
   const ok = await persistSet('worklog_entries', JSON.stringify(entries));
   hasUnexportedChanges = true;
   updateExportReminder();
+  scheduleBackup();
   if(!ok){
     await showDialog("업무일지 저장에 실패했습니다. 이 브라우저에서는 저장 자체가 안 되는 상태일 수 있어요 (시크릿 모드이거나, 회사 정책으로 저장소가 막혀있을 수 있습니다). 지금 입력한 내용은 창을 닫으면 사라지니, 지금 바로 엑셀로 내보내기 해두시는 걸 권장드립니다.", {showCancel:false});
   }
@@ -1556,12 +1664,14 @@ async function loadPinned(){
   try{
     const raw = await persistGet('worklog_pinned');
     pinnedTasks = raw ? JSON.parse(raw) : [];
+    if(needFnMig && remapFnCodes(pinnedTasks)) await savePinned();
   }catch(e){ pinnedTasks = []; }
   renderPinnedChips();
   renderQuickChips();
 }
 async function savePinned(){
   const ok = await persistSet('worklog_pinned', JSON.stringify(pinnedTasks));
+  scheduleBackup();
   if(!ok){
     await showDialog("고정 업무 저장에 실패했습니다. 이 브라우저에서는 저장 자체가 안 되는 상태일 수 있어요.", {showCancel:false});
   }
@@ -1621,11 +1731,14 @@ async function loadPlans(){
   try{
     const raw = await persistGet('worklog_plans');
     plans = raw ? JSON.parse(raw) : [];
+    if(needFnMig && remapFnCodes(plans)) await savePlans();
   }catch(e){ plans = []; }
   renderPlansChips();
+  renderPlanList();
 }
 async function savePlans(){
   const ok = await persistSet('worklog_plans', JSON.stringify(plans));
+  scheduleBackup();
   if(!ok){
     await showDialog("예정된 업무 저장에 실패했습니다. 이 브라우저에서는 저장 자체가 안 되는 상태일 수 있어요.", {showCancel:false});
   }
@@ -1657,6 +1770,7 @@ function renderPlansChips(){
       plans = plans.filter(pl => pl.id !== p.id);
       await savePlans();
       renderPlansChips();
+      renderPlanList();
     });
     chip.style.paddingRight = '14px';
     chip.appendChild(x);
@@ -1699,6 +1813,8 @@ function applyPlanChip(p){
       pcode.value = p.pcode;
     }
   })();
+  expandAllSections();
+  scrollToForm();
   title.focus();
 }
 
@@ -1715,9 +1831,177 @@ $('savePlanBtn').addEventListener('click', async ()=>{
   });
   await savePlans();
   renderPlansChips();
+  renderPlanList();
   status.textContent = "예정된 업무로 저장되었습니다.";
   setTimeout(()=>status.textContent="", 2000);
 });
+
+// ---------- 예정된 업무 전용 등록/관리 패널 ----------
+(function populatePlanFnCodeSelect(){
+  const sel = $('planFnCodeSelect');
+  MASTER.forEach((m, i)=>{
+    const o = document.createElement('option');
+    o.value = i;
+    o.textContent = m.taskDesc;
+    sel.appendChild(o);
+  });
+})();
+
+function populatePlanPcodeSelect(){
+  const sel = $('planPcode');
+  const prevVal = sel.value;
+  sel.innerHTML = "";
+  const blank = document.createElement('option');
+  blank.value = ""; blank.textContent = "선택하세요";
+  sel.appendChild(blank);
+  projects.filter(p=>!p.archived).forEach(p=>{
+    const o = document.createElement('option');
+    o.value = p.code;
+    o.textContent = p.name ? `${p.code} ${p.name}` : p.code;
+    sel.appendChild(o);
+  });
+  if(projects.some(p=>p.code === prevVal && !p.archived)) sel.value = prevVal;
+}
+$('planPcode').addEventListener('change', ()=>{
+  const proj = projects.find(p=>p.code === $('planPcode').value);
+  $('planGubun').value = proj ? (proj.gubun || "") : "";
+});
+
+$('addPlanBtn').addEventListener('click', async ()=>{
+  const fnIdx = $('planFnCodeSelect').value;
+  const planTitleVal = $('planTitle').value.trim();
+  const planEnddateVal = $('planEnddate').value;
+  if(fnIdx === "" || !planTitleVal || !planEnddateVal){
+    await showDialog("업무설명(Function Code) · 제목 · 마감일자는 꼭 입력해주세요.", {showCancel:false});
+    return;
+  }
+  const m = MASTER[parseInt(fnIdx)];
+  plans.push({
+    id: Date.now()+"_"+Math.random().toString(36).slice(2,7),
+    fnCode: m.fnCode, codeDesc: m.minorDesc,
+    title: planTitleVal,
+    gubun: $('planGubun').value, pcode: $('planPcode').value,
+    enddate: planEnddateVal, progress: $('planProgress').value || 0, memo: $('planMemo').value || ""
+  });
+  await savePlans();
+  renderPlansChips();
+  renderPlanList();
+  $('planFnCodeSelect').value = ""; $('planTitle').value = ""; $('planEnddate').value = "";
+  $('planPcode').value = ""; $('planGubun').value = ""; $('planProgress').value = 0; $('planMemo').value = "";
+  status.textContent = "일정이 등록되었습니다.";
+  setTimeout(()=>status.textContent="", 2000);
+});
+
+let planCalWeekStart = getMonday(new Date());
+
+function renderPlanCalendar(){
+  const grid = $('planCalendarGrid');
+  if(!grid) return;
+  const weekEnd = addDays(planCalWeekStart, 11); // 2주차 금요일까지
+  $('planCalLabel').textContent = `${toISO(planCalWeekStart)} ~ ${toISO(weekEnd)}`;
+  const todayISO = toISO(new Date());
+
+  grid.innerHTML = "";
+  grid.style.gridTemplateColumns = 'repeat(5,1fr)';
+  ['월','화','수','목','금'].forEach(l=>{
+    const h = document.createElement('div');
+    h.className = 'plan-cal-dow';
+    h.textContent = l;
+    grid.appendChild(h);
+  });
+
+  for(let week=0; week<2; week++){
+    for(let day=0; day<5; day++){
+      const dateObj = addDays(planCalWeekStart, week*7 + day);
+      const dateISO = toISO(dateObj);
+      const cell = document.createElement('div');
+      cell.className = 'plan-cal-cell';
+      if(dateISO === todayISO) cell.classList.add('plan-cal-today');
+
+      const dnum = document.createElement('div');
+      dnum.className = 'plan-cal-daynum';
+      dnum.textContent = `${pad(dateObj.getMonth()+1)}/${pad(dateObj.getDate())}`;
+      cell.appendChild(dnum);
+
+      const dayPlans = plans.filter(p => p.enddate === dateISO);
+      dayPlans.slice(0, 3).forEach(p=>{
+        const tag = document.createElement('div');
+        tag.className = 'plan-cal-tag';
+        tag.textContent = p.title || p.fnCode || '(제목없음)';
+        tag.title = `${p.fnCode||''} ${p.title||''} - 클릭하면 일지 작성 폼으로 불러옵니다`;
+        tag.addEventListener('click', (ev)=>{
+          ev.stopPropagation();
+          applyPlanChip(p);
+        });
+        cell.appendChild(tag);
+      });
+      if(dayPlans.length > 3){
+        const more = document.createElement('div');
+        more.className = 'plan-cal-more';
+        more.textContent = `+${dayPlans.length-3}개 더 (아래 목록 참고)`;
+        cell.appendChild(more);
+      }
+
+      cell.addEventListener('click', ()=>{
+        $('planEnddate').value = dateISO;
+        status.textContent = `${dateISO}로 마감일자가 채워졌습니다. 나머지 내용을 입력하고 "일정 등록"을 눌러주세요.`;
+        setTimeout(()=>status.textContent="", 3000);
+        $('planFormBox').open = true;
+        $('planFnCodeSelect').focus();
+      });
+      grid.appendChild(cell);
+    }
+  }
+}
+
+$('planCalPrev').addEventListener('click', ()=>{ planCalWeekStart = addDays(planCalWeekStart, -14); renderPlanCalendar(); });
+$('planCalNext').addEventListener('click', ()=>{ planCalWeekStart = addDays(planCalWeekStart, 14); renderPlanCalendar(); });
+$('planCalToday').addEventListener('click', ()=>{ planCalWeekStart = getMonday(new Date()); renderPlanCalendar(); });
+
+function renderPlanList(){
+  renderPlanCalendar();
+  const tbody = $('planRows');
+  if(!tbody) return;
+  const sorted = plans.slice().sort((a,b)=> (a.enddate||'9999-99-99').localeCompare(b.enddate||'9999-99-99'));
+  $('planCount').textContent = `${plans.length}건`;
+  $('planEmpty').style.display = sorted.length ? 'none' : 'block';
+  tbody.innerHTML = "";
+  sorted.forEach(p=>{
+    const tr = document.createElement('tr');
+    const dday = p.enddate ? ddayLabel(p.enddate) : '-';
+    tr.innerHTML = `
+      <td><span class="code-pill">${dday}</span></td>
+      <td>${escapeHtml(p.enddate)}</td>
+      <td><span class="code-pill">${escapeHtml(p.fnCode)||'-'}</span></td>
+      <td>${escapeHtml(p.title)}</td>
+      <td>${escapeHtml(p.pcode)}</td>
+      <td>${escapeHtml(p.gubun)}</td>
+      <td class="detail-cell">${escapeHtml(p.memo)}</td>
+      <td style="white-space:nowrap">
+        <div class="row-actions">
+          <button class="btn-danger" style="color:var(--blue)" data-act="use" data-id="${p.id}">일지 작성</button>
+          <button class="btn-danger" data-act="del" data-id="${p.id}">삭제</button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll('button[data-act]').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const plan = plans.find(pl=>pl.id === btn.dataset.id);
+      if(!plan) return;
+      if(btn.dataset.act === 'use'){
+        applyPlanChip(plan);
+      } else {
+        if(!(await showDialog(`"${plan.title||'이 일정'}" 을 삭제할까요?`, {okText:'삭제'}))) return;
+        plans = plans.filter(pl=>pl.id !== plan.id);
+        await savePlans();
+        renderPlansChips();
+        renderPlanList();
+      }
+    });
+  });
+}
 
 function renderQuickChips(){
   const wrap = $('quickChips');
@@ -2083,7 +2367,7 @@ $('resetBtn').addEventListener('click', ()=>{
 
 $('clearAllBtn').addEventListener('click', async ()=>{
   if(!entries.length) return;
-  if(!(await showDialog("누적된 모든 업무일지를 삭제할까요? 이 작업은 되돌릴 수 없습니다.", {okText:'전체 삭제'}))) return;
+  if(!(await showDialog("누적된 모든 업무일지를 삭제할까요? 이 작업은 되돌릴 수 없습니다." + (backupHandle ? "\n(연결된 백업 파일에도 같이 반영됩니다)" : ""), {okText:'전체 삭제'}))) return;
   entries = [];
   if(editingId){ editingId = null; updateFormModeUI(); fullFormReset(); }
   await saveEntries();
@@ -2975,21 +3259,6 @@ document.querySelectorAll('.section-title').forEach(titleEl=>{
   });
 });
 
-// 지금 로컬 파일로 열려있는지, 웹 주소(URL)로 열려있는지 표시
-(function showRunLocationBadge(){
-  const badge = $('runLocationBadge');
-  if(!badge) return;
-  if(location.protocol === 'file:'){
-    badge.style.background = '#f1f3f9';
-    badge.style.color = 'var(--ink-2)';
-    badge.textContent = '📂 로컬 파일로 실행 중 (자동 업데이트 알림 대상 아님)';
-  } else {
-    badge.style.background = '#e8f5ee';
-    badge.style.color = '#187e50';
-    badge.textContent = `🌐 웹 주소로 실행 중: ${location.host}`;
-  }
-})();
-
 // 저장소가 실제로 방문 간에 유지되는지 자체 점검
 (function checkStoragePersistence(){
   // 1) 지금 이 순간 실제로 쓰고 다시 읽었을 때 정확히 맞는 값이 나오는지 직접 테스트
@@ -3010,18 +3279,125 @@ document.querySelectorAll('.section-title').forEach(titleEl=>{
     return; // 아래 2번 체크는 의미가 없으므로 생략
   }
 
-  // 2) 저장은 되는데, 예전 방문 흔적은 있으나 데이터가 통째로 비어있는 경우(재방문 시 초기화되는 패턴) 감지
+  // 2) 예전 방문 흔적은 있는데 데이터가 통째로 비어있으면(저장소 초기화) 백업 바에서 복구를 안내
   try{
-    const prevVisit = localStorage.getItem('worklog_visited');
-    if(prevVisit === 'true' && !localStorage.getItem('worklog_entries') && !localStorage.getItem('worklog_projects')){
-      const banner = document.createElement('div');
-      banner.style.cssText = 'max-width:1080px;margin:0 auto 14px;padding:12px 16px;background:#fff4e0;border:1px solid #f2d49a;border-radius:10px;color:#8a5a00;font-size:12.5px;line-height:1.6';
-      banner.innerHTML = '⚠ 이전 방문 데이터가 유지되지 않는 것 같아요. Claude 안의 미리보기 화면이라면, 이 파일을 <b>다운로드해서 직접 브라우저에서 열거나</b>, GitHub Pages/Netlify 같은 곳에 올려서 <b>고정된 웹 주소</b>로 접속해서 쓰시면 저장이 정상적으로 유지됩니다.';
-      document.body.insertBefore(banner, document.body.firstChild);
-    }
+    wipedSuspected = localStorage.getItem('worklog_visited') === 'true'
+      && !localStorage.getItem('worklog_entries') && !localStorage.getItem('worklog_projects');
     localStorage.setItem('worklog_visited', 'true');
   }catch(e){ /* 위 1번에서 이미 걸러졌을 것 */ }
 })();
+
+// ---------- 자동 백업 파일 (저장소 초기화 대비, Chrome/Edge) ----------
+const BACKUP_OK = ('showOpenFilePicker' in window) && ('showSaveFilePicker' in window);
+const JSON_TYPES = [{ description: '업무일지 백업', accept: { 'application/json': ['.json'] } }];
+
+const BACKUP_BAR_BASE = 'margin:0 0 14px;padding:11px 14px;border-radius:10px;font-size:12.5px;line-height:1.6;display:flex;align-items:center;gap:10px;flex-wrap:wrap';
+function updateBackupBar(ok, err){
+  const bar = $('backupBar');
+  if(!bar) return;
+  bar.style.cssText = BACKUP_BAR_BASE;
+  const btn = (id, label, primary) => `<button class="btn ${primary?'btn-primary':'btn-ghost'}" id="${id}" type="button" style="font-size:12px;padding:6px 12px">${label}</button>`;
+  if(!BACKUP_OK){
+    bar.style.cssText += ';background:#f1f3f9;color:var(--ink-2);border:1px solid var(--line)';
+    bar.innerHTML = '자동 백업은 Chrome/Edge에서만 쓸 수 있어요. 지금은 <b>엑셀로 내보내기</b>로 저장해주세요.';
+    return;
+  }
+  if(backupHandle){
+    const failed = err === 'fail';
+    bar.style.cssText += failed ? ';background:#fdeaea;border:1px solid #f0b8b8;color:#a12626' : ';background:#e8f5ee;border:1px solid #b7e4cb;color:#187e50';
+    const t = new Date();
+    bar.innerHTML = failed
+      ? `<span>⚠ 백업 파일(${escapeHtml(backupHandle.name)})에 저장하지 못했어요. 다시 연결해주세요.</span>${btn('openBackupBtn','📂 백업 파일 다시 열기',true)}`
+      : `<span>✅ 자동 백업 중: <b>${escapeHtml(backupHandle.name)}</b> · 마지막 저장 ${pad(t.getHours())}:${pad(t.getMinutes())} (입력할 때마다 자동 저장)</span>`;
+  } else {
+    const wiped = wipedSuspected || (!entries.length && !plans.length && !pinnedTasks.length);
+    bar.style.cssText += wiped ? ';background:#fff4e0;border:1px solid #f2d49a;color:#8a5a00' : ';background:#eef2ff;border:1px solid #cdd7f5;color:#2d4a9a';
+    bar.innerHTML = `<span>${wipedSuspected
+      ? '⚠ 저장된 데이터가 초기화된 것 같아요. <b>어제 쓰던 백업 파일을 열면</b> 그대로 복구됩니다.'
+      : '💾 <b>매일 처음 한 번</b> 백업 파일을 열어두면, 이후 입력은 자동으로 그 파일에 저장돼요.'}</span>`
+      + btn('openBackupBtn','📂 백업 파일 열기 (복구)',true) + btn('newBackupBtn','🆕 새 백업 파일 만들기',false);
+  }
+  const o = $('openBackupBtn'); if(o) o.addEventListener('click', openBackupFile);
+  const n = $('newBackupBtn'); if(n) n.addEventListener('click', newBackupFile);
+}
+
+function buildBackup(){
+  return JSON.stringify({ app:'worklog', version:1, fnVer:2, savedAt:new Date().toISOString(),
+    entries, projects, pinned:pinnedTasks, plans });
+}
+
+async function writeBackup(){
+  if(!backupHandle) return false;
+  try{
+    if(!(await verifyFileHandlePermission(backupHandle))) throw new Error('permission');
+    const w = await backupHandle.createWritable();
+    await w.write(buildBackup());
+    await w.close();
+    hasUnexportedChanges = false;
+    updateExportReminder();
+    updateBackupBar(true);
+    return true;
+  }catch(e){
+    updateBackupBar(false, 'fail');
+    return false;
+  }
+}
+
+async function applyBackupData(d){
+  if(d.fnVer !== 2){ remapFnCodes(d.entries); remapFnCodes(d.plans); remapFnCodes(d.pinned); } // 예전 백업이면 코드 보정
+  const fresh = !entries.length && !plans.length && !pinnedTasks.length;
+  let added = 0;
+  if(fresh){
+    entries = Array.isArray(d.entries) ? d.entries : [];
+    if(Array.isArray(d.projects) && d.projects.length) projects = d.projects;
+    pinnedTasks = Array.isArray(d.pinned) ? d.pinned : [];
+    plans = Array.isArray(d.plans) ? d.plans : [];
+    added = entries.length;
+  } else { // 이미 입력한 내용이 있으면 없어진 것만 합침
+    const ids = new Set(entries.map(e=>e.id));
+    (d.entries||[]).forEach(e=>{ if(e && e.id && !ids.has(e.id)){ entries.push(e); ids.add(e.id); added++; } });
+    (d.projects||[]).forEach(p=>{ if(p && p.code && !projects.some(x=>x.code===p.code)) projects.push(p); });
+    const pk = t => `${t.fnCode}|${t.title}|${t.pcode}`;
+    const pset = new Set(pinnedTasks.map(pk));
+    (d.pinned||[]).forEach(t=>{ if(t && !pset.has(pk(t))){ pinnedTasks.push(t); pset.add(pk(t)); } });
+    const lids = new Set(plans.map(x=>x.id));
+    (d.plans||[]).forEach(x=>{ if(x && x.id && !lids.has(x.id)){ plans.push(x); lids.add(x.id); } });
+  }
+  await saveProjects(); await saveEntries(); await savePinned(); await savePlans();
+  populateProjectSelect();
+  render(); renderTimetable(); renderPinnedChips(); renderQuickChips(); renderPlansChips(); renderPlanList();
+  return added;
+}
+
+async function openBackupFile(){
+  try{
+    const [h] = await window.showOpenFilePicker({ types: JSON_TYPES, multiple:false });
+    if(!(await verifyFileHandlePermission(h))) return; // 사용자 클릭 직후에 바로 권한 요청
+    const d = JSON.parse(await (await h.getFile()).text());
+    if(d.app !== 'worklog'){ await showDialog("업무일지 백업 파일이 아닙니다. 파일 이름이 업무일지_백업.json 인지 확인해주세요.", {showCancel:false}); return; }
+    const added = await applyBackupData(d);
+    backupHandle = h;
+    wipedSuspected = false;
+    await writeBackup();
+    status.textContent = `백업 파일에서 ${added}건을 불러왔고, 이제부터 자동 저장됩니다.`;
+    setTimeout(()=>status.textContent="", 4000);
+  }catch(e){
+    if(e && e.name === 'AbortError') return; // 선택 취소
+    await showDialog("백업 파일을 읽지 못했습니다. 파일이 손상됐거나 업무일지 백업 파일이 아닐 수 있어요.", {showCancel:false});
+  }
+}
+
+async function newBackupFile(){
+  try{
+    const h = await window.showSaveFilePicker({ suggestedName:'업무일지_백업.json', types: JSON_TYPES });
+    backupHandle = h;
+    wipedSuspected = false;
+    if(await writeBackup()){
+      status.textContent = "백업 파일을 만들었어요. 이제부터 입력할 때마다 자동 저장됩니다.";
+      setTimeout(()=>status.textContent="", 4000);
+    }
+  }catch(e){ /* 선택 취소 */ }
+}
 
 // ---------- 새 버전 자동 감지 ----------
 // 같은 주소(URL)로 호스팅해서 쓰는 경우, 파일이 업데이트되면 열려있는 화면에 배너로 알려줌.
@@ -3072,10 +3448,10 @@ $('f_enddate').value = $('f_date').value;
 lastAutoEnddate = $('f_date').value;
 updateDetailPreview();
 applyStartAndDuration();
-loadProjects();
-loadPinned();
-loadPlans();
-loadEntries();
+Promise.all([loadProjects(), loadPinned(), loadPlans(), loadEntries()]).then(()=>{
+  try{ localStorage.setItem('worklog_fnmig_29','1'); }catch(e){}
+  updateBackupBar();
+});
 
 </script>
 </body>
